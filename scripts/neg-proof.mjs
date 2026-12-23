@@ -34,15 +34,15 @@ console.log(`mutating copies of: ${pluginDir}`);
 /** The mutations: a label and the replacement that breaks the guarded behaviour. */
 const MUTATIONS = [
   {
-    label: 'card is never collapsed',
-    why: 'the body is mounted unconditionally, which is the shape the card was complained about',
+    label: 'the release-notice seat loses its bundle key',
+    why: 'the Plugins page no longer finds the notice seat, and embeds the Settings section on the bundle page as a fallback',
     mutate(code) {
-      const mounted = code.replace('\t\t\t\topen ? bodyNode : null,\n', '\t\t\t\tbodyNode,\n');
-      if (mounted === code) throw new Error('body mount not found');
-      return mounted.replace(
-        '\t\t\t\t\th(\n\t\t\t\t\t\t"button",\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tkey: "head",',
-        '\t\t\t\t\th(\n\t\t\t\t\t\t"div",\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tkey: "head",',
+      const unkeyed = code.replace(
+        '{ name: "plugins.bundle.config", key: "dsh-provider-quota", locale: NS }',
+        '{ name: "plugins.bundle.config", key: "provider-quota-card", locale: NS }',
       );
+      if (unkeyed === code) throw new Error('bundle config key not found');
+      return unkeyed;
     },
   },
   {
@@ -56,8 +56,8 @@ const MUTATIONS = [
     mutate: (code) => code.replace('ctx.locale.register(NS, DICTS)', 'void NS'),
   },
   {
-    label: 'page ignores the served namespace',
-    why: 'the page registers without whileServed, so an unserved namespace still shows a card',
+    label: 'settings ignore the served namespace',
+    why: 'the section registers without whileServed, so an unserved namespace still shows a Settings page',
     mutate: (code) => code.replace('return scope.configForms.whileServed([NS], function () {', 'return (function () {'),
   },
   {
@@ -82,23 +82,21 @@ const MUTATIONS = [
     },
   },
   {
-    label: 'update row back inside the body',
-    why: 'the row hides behind the disclosure again, so nobody who leaves the card closed ever sees a release',
+    label: 'the update row is not rendered for a known release',
+    why: 'a release the check already found stays invisible on the plugin page',
     mutate(code) {
-      const inBody = code.replace('\n\t\t\t\tcheckLine,\n', '\n\t\t\t\tupdateRow,\n\t\t\t\tcheckLine,\n');
-      if (inBody === code) throw new Error('body head not found');
-      const outOfCard = inBody.replace('\t\t\t\tupdateRow,\n\t\t\t\topen ? bodyNode : null,\n', '\t\t\t\topen ? bodyNode : null,\n');
-      if (outOfCard === inBody) throw new Error('card-level row not found');
-      return outOfCard;
+      const hidden = code.replace('if (update.status === "available") {', 'if (update.status === "never") {');
+      if (hidden === code) throw new Error('available-row branch not found');
+      return hidden;
     },
   },
   {
-    label: 'two notices, one state',
-    why: 'dismiss writes the save notice again, so the finished-update notice cannot be closed',
+    label: 'dismissing a finished update forgets the wrong thing',
+    why: 'the reload notice stays in session storage (or on screen), so "知道了" cannot actually close it',
     mutate(code) {
-      const shared = code.replace('setStoredNotice(null);', 'setSaveNotice(null);');
-      if (shared === code) throw new Error('stored-notice setter not found');
-      return shared;
+      const kept = code.replace('\t\t\t\t\t\tupdate.dismiss();\n\t\t\t\t\t\tsetStoredNotice(null);', '\t\t\t\t\t\tsetStoredNotice(null);');
+      if (kept === code) throw new Error('notice dismiss pair not found');
+      return kept;
     },
   },
   {
@@ -163,6 +161,248 @@ const MUTATIONS = [
       );
       if (unnarrowed === code) throw new Error('matched narrowing not found');
       return unnarrowed;
+    },
+  },
+  {
+    label: 'the rings keep the old thickness',
+    why: 'the composer ring goes back to 2.5px and the popover hero to 7px, which is the heavy look this change removes',
+    mutate(code) {
+      const heavy = code.replace('var RING_STROKE = { chip: 2, hero: 4 };', 'var RING_STROKE = { chip: 2.5, hero: 7 };');
+      if (heavy === code) throw new Error('ring weight table not found');
+      return heavy;
+    },
+  },
+  {
+    label: 'a saved threshold leaves the chip stale',
+    why: 'the write succeeds, but open quota views are never told to re-read the re-toned snapshot',
+    mutate(code) {
+      const silent = code.replace('\t\t\t\t\t\tnotifyQuotaRefresh();\n', '');
+      if (silent === code) throw new Error('refresh notification not found');
+      return silent;
+    },
+  },
+  {
+    label: 'every provider is badged as a plan',
+    why: 'an amount-balance provider reads "Plan quota" again instead of "Account balance"',
+    mutate(code) {
+      const wrong = code.replace(
+        'var badgeText = hero === null ? null : isMeasured(hero) ? t("badgePlan") : t("badgeBalance");',
+        'var badgeText = t("badgePlan");',
+      );
+      if (wrong === code) throw new Error('badge choice not found');
+      return wrong;
+    },
+  },
+  {
+    label: 'an unroutable saved provider still draws a chip',
+    why: 'a model or provider removed from the catalog keeps showing its old quota because only the saved selection is read',
+    mutate(code) {
+      const unroutable = code.replace(
+        'if (state === null || state === undefined || state.routable === false || state.routable === null) return null;',
+        'if (state === null || state === undefined) return null;',
+      );
+      if (unroutable === code) throw new Error('routable guard not found');
+      return unroutable;
+    },
+  },
+  {
+    label: 'a loading or unavailable form stays editable',
+    why: 'writable is read without the form being ready, so stale values can be edited and saved against a namespace that is gone',
+    mutate(code) {
+      const editable = code.replace(
+        'var writable = state !== null && state.status === "ready" && state.writable === true && typeof form.mutate === "function";',
+        'var writable = state !== null && state.writable === true && typeof form.mutate === "function";',
+      );
+      if (editable === code) throw new Error('form readiness guard not found');
+      return editable;
+    },
+  },
+  {
+    label: 'a signed-out account keeps its stale balance',
+    why: 'the Host returns the cached wallet with a warning instead of dropping the previous account\'s numbers',
+    file: 'lib/index.js',
+    mutate(code) {
+      const kept = code.replace('if (invalidate) entry.snapshot = null;', 'if (false) entry.snapshot = null;');
+      if (kept === code) throw new Error('snapshot invalidation not found');
+      return kept;
+    },
+  },
+  {
+    label: 'the chip keeps an invalidated balance',
+    why: 'the browser stores the Host\'s "signed out" answer without clearing the previously cached balance',
+    mutate(code) {
+      const stale = code.replace(
+        'var previous = invalidate === true ? undefined : snapshotCache[providerId];',
+        'var previous = snapshotCache[providerId];',
+      );
+      if (stale === code) throw new Error('client snapshot invalidation not found');
+      return stale;
+    },
+  },
+  {
+    label: 'the component row loses its configuration seat',
+    why: 'without plugins.row.config the plugin manager embeds the whole Settings section on that row\'s detail page again',
+    mutate(code) {
+      const unmoved = code.replace(
+        '{ name: "plugins.row.config", key: ROW_CONFIG_KEY, locale: NS }',
+        '{ name: "plugins.row.config", key: "provider-quota-row", locale: NS }',
+      );
+      if (unmoved === code) throw new Error('row config key not found');
+      return unmoved;
+    },
+  },
+  {
+    label: 'an idle bundle section renders empty again',
+    why: 'returning nothing leaves the host\'s always-rendered detail section as an empty 32px gap',
+    mutate(code) {
+      const blank = code.replace('content === null && problem === null', 'false');
+      if (blank === code) throw new Error('idle bundle hint branch not found');
+      return blank;
+    },
+  },
+  {
+    label: 'provider adapters ignore the DSH configured credential reference',
+    why: 'the adapter falls back to its old env name even though Settings → Models configured another apiKeyEnv',
+    file: 'lib/providers/shared.js',
+    mutate(code) {
+      const ignored = code.replace(
+        "if (typeof profile.apiKeyEnv === 'string' && profile.apiKeyEnv.length > 0) return profile.apiKeyEnv;",
+        'if (false) return profile.apiKeyEnv;',
+      );
+      if (ignored === code) throw new Error('credential reference branch not found');
+      return ignored;
+    },
+  },
+  {
+    label: 'provider adapters ignore the DSH configured base URL',
+    why: 'reads go back to the hardcoded endpoint instead of the provider baseURL shown in Settings → Models',
+    file: 'lib/providers/shared.js',
+    mutate(code) {
+      const ignored = code.replace(
+        "if (typeof profile.baseURL === 'string' && profile.baseURL.length > 0) return profile.baseURL;",
+        'if (false) return profile.baseURL;',
+      );
+      if (ignored === code) throw new Error('base URL branch not found');
+      return ignored;
+    },
+  },
+  {
+    label: 'adapters guess a wallet when DSH has no resolvable profile',
+    why: 'without the profile guard the adapter reads an unresolved wallet configuration instead of refusing clearly',
+    file: 'lib/providers/shared.js',
+    mutate(code) {
+      const guessed = code.replace(
+        "if (profile === null || profile === undefined || typeof profile !== 'object') {",
+        'if (false) {',
+      );
+      if (guessed === code) throw new Error('profile guard not found');
+      return guessed;
+    },
+  },
+  {
+    label: 'localized host errors lose their dictionary key',
+    why: 'the Host sends only Chinese fallback text, so an English shell shows the wrong language',
+    file: 'lib/providers/shared.js',
+    mutate(code) {
+      const unkeyed = code.replace(
+        "if (typeof key === 'string' && key.length > 0) error.key = key;",
+        'if (false) error.key = key;',
+      );
+      if (unkeyed === code) throw new Error('quotaError key attachment not found');
+      return unkeyed;
+    },
+  },
+  {
+    label: 'account client version falls back to the hardcoded 0.1.0',
+    why: 'the account API call again claims to come from a made-up build instead of the running DSH version',
+    file: 'lib/index.js',
+    mutate(code) {
+      const fixed = code.replace('version: runtimeVersion() ?? PLUGIN_VERSION,', "version: '0.1.0',");
+      if (fixed === code) throw new Error('account client version expression not found');
+      return fixed;
+    },
+  },
+  {
+    label: 'account locale ignores the browser locale',
+    why: 'an English or Chinese shell still reports the hardcoded locale to the account API',
+    file: 'lib/index.js',
+    mutate(code) {
+      const fixed = code.replace('locale: meta.locale,', "locale: 'zh-CN',");
+      if (fixed === code) throw new Error('account locale expression not found');
+      return fixed;
+    },
+  },
+  {
+    label: 'host timeout and read interval accept unbounded values',
+    why: 'a hand-edited zero timeout or negative interval reaches the request path instead of being clamped to a safe range',
+    file: 'lib/index.js',
+    mutate(code) {
+      const unbounded = code.replace(
+        'const deadlineMs = () => boundedMs(config.timeoutMs, 10000, 1000, 300000);',
+        'const deadlineMs = () => live(config.timeoutMs, 10000);',
+      );
+      if (unbounded === code) throw new Error('bounded deadline expression not found');
+      return unbounded;
+    },
+  },
+  {
+    label: 'self-update calls installBundle again',
+    why: 'a bundle that is already installed trips HMR installation and the update never reaches updateBundle',
+    mutate(code) {
+      const oldPath = code.replace(
+        'return Promise.resolve(manager.updateBundle("dsh-provider-quota", state.remote, options)).then(',
+        'return Promise.resolve(typeof manager.installBundle === "function" ? manager.installBundle(installSpecFor(state.sha), { enabled: true }) : { ok: false, error: { code: "already-installed", message: "updateBundle was not called" } }).then(',
+      );
+      if (oldPath === code) throw new Error('updateBundle call not found');
+      return oldPath;
+    },
+  },
+  {
+    label: 'a short or malformed commit sha is accepted for update',
+    why: 'the release row would enable Update with a spec the plugin manager refuses as not pinned to a full commit',
+    mutate(code) {
+      const accepted = code.replace('/^[0-9a-f]{40}$/i.test(commit.sha)', '/^/.test(commit.sha)');
+      if (accepted === code) throw new Error('full commit sha guard not found');
+      return accepted;
+    },
+  },
+  {
+    label: 'a final release sorts below its own prerelease',
+    why: 'version comparison ignores SemVer precedence, so 0.2.10 and 0.2.10-rc.1 are ordered backwards',
+    mutate(code) {
+      const inverted = code.replace('if (a.pre === null) return 1;', 'if (a.pre === null) return -1;');
+      if (inverted === code) throw new Error('prerelease final comparison not found');
+      return inverted;
+    },
+  },
+  {
+    label: 'a failed first provider-directory read never retries',
+    why: 'the chip stays empty for the whole page lifetime after one transient route failure',
+    mutate(code) {
+      const noRetry = code.replace('if (retry === null) {', 'if (false) {');
+      if (noRetry === code) throw new Error('directory retry branch not found');
+      return noRetry;
+    },
+  },
+  {
+    label: 'the provider directory never refreshes after it first succeeds',
+    why: 'enabling or disabling a provider on the Host is never noticed until the page is reloaded',
+    mutate(code) {
+      const stale = code.replace('attempt(true);', 'void 0;');
+      if (stale === code) throw new Error('provider directory refresh call not found');
+      return stale;
+    },
+  },
+  {
+    label: 'client ignores dictionary keys and renders raw host text',
+    why: 'English shells fall back to Chinese Host wording for errors, labels and wallet names',
+    mutate(code) {
+      const raw = code.replace(
+        'function localized(t, key, params, fallback) {',
+        'function localized(t, key, params, fallback) { return fallback;',
+      );
+      if (raw === code) throw new Error('localized helper not found');
+      return raw;
     },
   },
 ];
